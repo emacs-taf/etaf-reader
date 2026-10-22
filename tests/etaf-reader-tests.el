@@ -170,6 +170,48 @@ second block into a picture."
                                 (etaf-reader-lines session) ""))))
         (delete-directory folder t)))))
 
+(ert-deftest etaf-reader-tests-book-without-chapters-imports-and-reports-it ()
+  "A book whose parser found no chapter imports, then says it has nothing to read."
+  (etaf-reader-tests--with-environment
+    (let* ((folder (make-temp-file "etaf-reader-empty-book" t))
+           (book-path (expand-file-name "empty.epub" folder))
+           (parser
+            (list
+             :scan (lambda (_directory)
+                     (list :books (list (list :path book-path :title "空书"
+                                              :author "" :format "epub"
+                                              :chapters 0 :chars 0 :pages 0
+                                              :size 1 :mtime 1.0))
+                           :failed 0))
+             :extract
+             (lambda (_source out)
+               (make-directory out t)
+               (with-temp-file (expand-file-name "manifest.json" out)
+                 (insert (json-encode
+                          (list :schema 1 :title "空书" :author ""
+                                :format "epub" :path book-path :cover ""
+                                :chars 0 :pages 0 :size 1 :mtime 1.0
+                                :chapters []))))
+               (list :out out :title "空书" :chapters 0))))
+           (session (etaf-reader-create :parser parser)))
+      (unwind-protect
+          (progn
+            (with-temp-file book-path (insert "empty epub"))
+            (etaf-reader-refresh-library session)
+            (let ((books (etaf-reader-books session)))
+              (should (= 1 (length books)))
+              ;; Importing writes no chapter row, and that is not a failed
+              ;; write: the reader then reports the empty book by itself.
+              (let ((failure (should-error (etaf-reader-open-book session (car books))
+                                           :type 'etaf-reader-error)))
+                (should (string-match-p "没有可读章节"
+                                        (error-message-string failure))))
+              ;; The import still stored the book, and the shelf stays put.
+              (etaf-reader-refresh-library session)
+              (should (= 1 (length (etaf-reader-books session))))
+              (should (eq 'shelf (plist-get (etaf-reader-state session) :view)))))
+        (delete-directory folder t)))))
+
 ;;; ---------------------------------------------------------------------------
 ;;; Reading
 ;;; ---------------------------------------------------------------------------

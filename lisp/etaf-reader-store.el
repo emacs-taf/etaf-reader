@@ -245,20 +245,21 @@ FILE defaults to `etaf-reader-store-file'."
 (defun etaf-reader-store-put-chapters (rows)
   "Insert or update chapter metadata ROWS in one batch.
 One source batch and one Controller reconciliation replace a write per
-chapter, so importing a long book stays linear."
-  (etaf-data-mutate-many
-   (etaf-reader--controller 'chapters)
-   (mapcar (lambda (row) (list 'upsert row)) rows)))
+chapter, so importing a long book stays linear.  An empty ROWS list writes
+nothing, so a book whose parser found no chapter still imports."
+  (when-let* ((operations (mapcar (lambda (row) (list 'upsert row)) rows)))
+    (etaf-data-mutate-many (etaf-reader--controller 'chapters) operations)))
 
 (defun etaf-reader-store-content (chapter-id)
   "Return the content row of CHAPTER-ID, or nil."
   (car (etaf-reader--rows 'contents (list :id chapter-id))))
 
 (defun etaf-reader-store-put-contents (rows)
-  "Insert or update chapter content ROWS in one batch."
-  (etaf-data-mutate-many
-   (etaf-reader--controller 'contents)
-   (mapcar (lambda (row) (list 'upsert row)) rows)))
+  "Insert or update chapter content ROWS in one batch.
+An empty ROWS list writes nothing, so a book whose parser found no chapter
+still imports."
+  (when-let* ((operations (mapcar (lambda (row) (list 'upsert row)) rows)))
+    (etaf-data-mutate-many (etaf-reader--controller 'contents) operations)))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Annotations

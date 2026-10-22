@@ -51,6 +51,9 @@
   mistakes physical buffer rows for chapter lines.
 - Reading columns leave space for the footer, and light/sepia text uses the
   matching foreground. Deferred progress saves retain their originating store.
+- Opening a book whose parser found no chapter no longer fails with a data
+  controller error: the import writes no chapter row and the reader reports
+  that the book has nothing to read.
 
 ### Performance
 

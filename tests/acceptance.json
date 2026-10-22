@@ -67,6 +67,11 @@
       "purpose": "Scanning stores the discovered book and opening imports its chapters and lines."
     },
     {
+      "name": "etaf-reader-tests-book-without-chapters-imports-and-reports-it",
+      "file": "tests/etaf-reader-tests.el",
+      "purpose": "A book whose parser found no chapter imports and then reports it has nothing to read."
+    },
+    {
       "name": "etaf-reader-tests-pages-turn-and-chapters-advance",
       "file": "tests/etaf-reader-tests.el",
       "purpose": "Page turns move by one page and crossing the last page opens the next chapter."
