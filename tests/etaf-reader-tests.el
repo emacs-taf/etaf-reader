@@ -494,6 +494,61 @@ second block into a picture."
           (with-current-buffer buffer (etaf-reader-close)))
         (delete-directory folder t)))))
 
+(etaf-define-component etaf-reader-tests--framing-host (&key surface session)
+  "Provide SURFACE to the reader SESSION and render it below."
+  :setup (etaf-surface-provide surface)
+  :render (etaf-reader-view-for-session session))
+
+(defun etaf-reader-tests--row-painting (buffer color)
+  "Return the first position in BUFFER whose face paints COLOR as background."
+  (with-current-buffer buffer
+    (let ((pos (point-min))
+          found)
+      (while (and (< pos (point-max)) (not found))
+        (when (equal color
+                     (plist-get (get-text-property pos 'face) :background))
+          (setq found pos))
+        (setq pos (1+ pos)))
+      found)))
+
+(defun etaf-reader-tests--painted-background (buffer position)
+  "Return the background BUFFER paints at POSITION."
+  (with-current-buffer buffer
+    (plist-get (get-text-property position 'face) :background)))
+
+(ert-deftest etaf-reader-tests-declares-its-surface-to-a-host ()
+  "A host frames the reader from the surface the reader declares.
+The reader's own switch and a panel's title-bar switch write the session's
+mode cell, so the paper repaints instead of only the frame chrome."
+  (etaf-reader-tests--with-environment
+    (let* ((session (etaf-reader-create :theme 'dark))
+           (surface (etaf-surface-create))
+           (buffer (generate-new-buffer " *etaf-reader framing host*")))
+      (unwind-protect
+          (progn
+            (etaf-mount buffer
+                        (etaf-view (etaf-reader-tests--framing-host
+                                    :surface surface :session session)))
+            (etaf-runtime-flush (etaf-runtime-for-buffer buffer))
+            (should (equal '((light . "亮") (dark . "暗") (sepia . "纸"))
+                           (etaf-surface-modes surface)))
+            (should (eq 'dark (etaf-value (etaf-surface-mode surface))))
+            (let* ((before (plist-get (etaf-value (etaf-surface-theme surface))
+                                      :ui-bg))
+                   (pos (etaf-reader-tests--row-painting buffer before)))
+              (should pos)
+              (etaf-set-value (etaf-surface-mode surface) 'sepia)
+              (etaf-runtime-flush (etaf-runtime-for-buffer buffer))
+              (should (eq 'sepia (plist-get (etaf-reader-state session) :theme)))
+              (let ((after (plist-get (etaf-value (etaf-surface-theme surface))
+                                      :ui-bg)))
+                (should-not (equal before after))
+                (should (equal after
+                               (etaf-reader-tests--painted-background buffer pos))))))
+        (when-let* ((runtime (etaf-runtime-for-buffer buffer)))
+          (etaf-unmount runtime))
+        (kill-buffer buffer)))))
+
 (ert-deftest etaf-reader-tests-arrows-reach-the-page ()
   "Arrows turn the page and extend a selection wherever point rests."
   (etaf-reader-tests--with-environment

@@ -220,7 +220,9 @@
 ;; Jump to the next search match, or the previous one when BACKWARD is non-nil.
 ;;
 ;; Variable: etaf-reader-theme
-;; Appearance of a new reader session: `dark', `light' or `sepia'.
+;; Appearance of a new reader session: `dark', `light' or `sepia'.  The
+;; running choice is the session's mode cell, which the reader's own switch
+;; and a panel's title-bar switch both write; the option only seeds it.
 ;;
 ;; Variable: etaf-reader-library-directories
 ;; Directories scanned for local ebooks by the shelf scan.

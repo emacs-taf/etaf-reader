@@ -22,10 +22,18 @@
   :group 'applications)
 
 (defcustom etaf-reader-theme 'dark
-  "Appearance of a new reader session: `dark', `light' or `sepia'."
+  "Appearance of a new reader session: `dark', `light' or `sepia'.
+The running choice is the session's mode cell, which the reader's own switch
+and a panel's title-bar switch both write; this option only seeds it."
   :type '(choice (const :tag "Dark" dark) (const :tag "Light" light)
                  (const :tag "Sepia" sepia))
   :group 'etaf-reader)
+
+(defconst etaf-reader--surface-modes
+  '((light . "亮") (dark . "暗") (sepia . "纸"))
+  "Appearance modes the reader offers its host, in display order.
+The third segment picks the paper palette, which the reader keeps for long
+reading.")
 
 ;;: One entry per palette.  The six annotation colors come in a strong ink
 ;;: (underline styles and toolbar dots) and a soft tint (highlight fill).

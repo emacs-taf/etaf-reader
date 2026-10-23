@@ -84,6 +84,11 @@
   :setup
   (progn
     (etaf-theme-provide tokens)
+    ;; One appearance state: a panel's title-bar switch writes the session's
+    ;; mode cell, and both the paper and the panel chrome follow it.
+    (when-let* ((surface (etaf-surface-host)))
+      (etaf-surface-declare surface :theme tokens :mode theme
+                            :modes etaf-reader--surface-modes))
     (etaf-on-unmounted
      (lambda ()
        (when-let* ((timer (plist-get reader :save-timer)))

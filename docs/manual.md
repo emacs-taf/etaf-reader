@@ -39,7 +39,10 @@ The top toolbar provides Library, Contents, Notes, Search and More. `o` opens
 Reading Settings: palette, paged/scrolling mode, comfortable/compact paragraph
 spacing and automatic or fixed column width. These choices are stored in the
 library database and restored in the next session. An explicit `:theme` when
-creating a scripted session overrides the saved initial palette.
+creating a scripted session overrides the saved initial palette. A panel that
+frames the reader offers the same palettes in its title bar: the panel's
+switch and the reader's own switch write one mode cell, so the paper and the
+panel repaint together.
 
 Normal pages publish one styled text Host per column, including headings and
 annotations. The selected line gains a nearby toolbar without imposing a
