@@ -80,11 +80,40 @@ A changed query resets the displayed library page. Return matching books."
     (etaf-reader--write session :shelf-page 0))
   (etaf-reader-books session))
 
+(defconst etaf-reader--cell-columns 12
+  "Character columns of one shelf cell.")
+
+(defconst etaf-reader--cell-gap 2
+  "Character columns between two shelf cells.")
+
+(defun etaf-reader--shelf-grid (session)
+  "Return (:columns :rows :page-size) of SESSION's shelf grid.
+The grid follows the mounted window: wider windows fit more cells per shelf,
+and the page size is exactly the cells that fit, so a page never leaves a
+hole. Sidebar and detail width come from what the shelf actually shows."
+  (let* ((metrics (etaf-reader--read session :metrics))
+         (shown-width (etaf-reader--read session :window-columns))
+         (shown-height (etaf-reader--read session :window-rows))
+         (width (or (and shown-width (> shown-width 0) shown-width)
+                    (+ (* (or (plist-get metrics :columns) 40)
+                          (or (plist-get metrics :spread) 1))
+                       8)))
+         (height (or (and shown-height (> shown-height 0) shown-height)
+                     (plist-get metrics :rows) 30))
+         (sidebar (if (etaf-reader--read session :sidebar) 27 0))
+         (detail (if (and (etaf-reader--read session :detail) (>= width 130)) 39 0))
+         (content (max 24 (- width sidebar detail 4)))
+         (columns (max 2 (min 12 (/ (+ content etaf-reader--cell-gap)
+                                    (+ etaf-reader--cell-columns etaf-reader--cell-gap)))))
+         (rows (max 1 (min 4 (/ (- height 7) 14)))))
+    (list :columns columns :rows rows :page-size (max 1 (* columns rows)))))
+
 (defun etaf-reader-library-page (session)
   "Return SESSION's library page as :items, :index, :pages and :total.
-The zero-based page index is clamped to the current filtered result."
+The zero-based page index is clamped to the current filtered result, and the
+page size is the shelf grid's capacity for the current window."
   (let* ((books (etaf-reader-books session))
-         (size (max 1 (/ (- (or (plist-get (etaf-reader--read session :metrics) :rows) 20) 4) 5)))
+         (size (or (plist-get (etaf-reader--shelf-grid session) :page-size) 18))
          (pages (max 1 (ceiling (length books) size)))
          (page (min (1- pages) (max 0 (etaf-reader--read session :shelf-page)))))
     (list :items (seq-subseq books (* page size) (min (length books) (* (1+ page) size)))
@@ -97,6 +126,110 @@ The zero-based page index is clamped to the current filtered result."
                            (+ (plist-get page :index) delta)))))
     (etaf-reader--write session :shelf-page next)
     (etaf-reader-library-page session)))
+
+(defun etaf-reader--library-facets (session)
+  "Return the shelf sidebar's counts for SESSION's whole library.
+Counting runs over the cached rows, so it never touches the store during a
+publication. Formats and authors come sorted by count, then name."
+  (let ((books (etaf-reader--read session :books))
+        (states (etaf-reader--read session :states))
+        (total 0) (reading 0) (unread 0) (finished 0)
+        (formats (make-hash-table :test #'equal))
+        (authors (make-hash-table :test #'equal)))
+    (dolist (book books)
+      (setq total (1+ total))
+      (let* ((state (and (hash-table-p states) (gethash (plist-get book :id) states)))
+             (opened (or (plist-get state :last_read) 0))
+             (percent (or (plist-get state :percent) 0))
+             (format (upcase (or (plist-get book :format) "")))
+             (author (or (plist-get book :author) "")))
+        (cond ((>= percent 99.9) (setq finished (1+ finished)))
+              ((> opened 0) (setq reading (1+ reading)))
+              (t (setq unread (1+ unread))))
+        (unless (string-empty-p format)
+          (puthash format (1+ (gethash format formats 0)) formats))
+        (unless (string-empty-p author)
+          (puthash author (1+ (gethash author authors 0)) authors))))
+    (list :total total :reading reading :unread unread :finished finished
+          :formats (etaf-reader--sorted-counts formats)
+          :authors (etaf-reader--sorted-counts authors))))
+
+(defun etaf-reader--sorted-counts (table)
+  "Return TABLE as (NAME . COUNT) sorted by count, then by name."
+  (let (rows)
+    (maphash (lambda (name count) (push (cons name count) rows)) table)
+    (sort rows (lambda (a b)
+                 (if (= (cdr a) (cdr b))
+                     (string-lessp (car a) (car b))
+                   (> (cdr a) (cdr b)))))))
+
+(defun etaf-reader--shelf-cursor-index (session)
+  "Return the position of SESSION's shelf cursor within the shown page."
+  (let* ((page (etaf-reader-library-page session))
+         (items (plist-get page :items))
+         (cursor (etaf-reader--read session :shelf-cursor))
+         (index (and cursor (cl-position cursor items
+                                         :key (lambda (book) (plist-get book :id))
+                                         :test #'equal))))
+    (cond (index index)
+          ((null items) nil)
+          (t 0))))
+
+(defun etaf-reader--set-shelf-cursor (session index)
+  "Put SESSION's shelf cursor on the book at INDEX of the shown page."
+  (let* ((items (plist-get (etaf-reader-library-page session) :items))
+         (book (nth (max 0 (min (1- (length items)) index)) items)))
+    (etaf-reader--write session :shelf-cursor
+                        (and book (plist-get book :id)))
+    book))
+
+(defun etaf-reader--shelf-move (session dx dy)
+  "Move SESSION's shelf cursor by DX cells and DY shelves."
+  (let* ((grid (etaf-reader--shelf-grid session))
+         (columns (max 1 (plist-get grid :columns)))
+         (page (etaf-reader-library-page session))
+         (items (plist-get page :items))
+         (index (or (etaf-reader--shelf-cursor-index session) 0))
+         (target (+ index (* dx 1) (* dy columns))))
+    (cond
+     ((null items) nil)
+     ((and (< target 0) (or (< dy 0) (< dx 0)))
+      (etaf-reader-page-library session -1)
+      (let ((moved (plist-get (etaf-reader-library-page session) :items)))
+        (etaf-reader--set-shelf-cursor session (1- (length moved)))))
+     ((>= target (length items))
+      (etaf-reader-page-library session 1)
+      (etaf-reader--set-shelf-cursor session 0))
+     (t (etaf-reader--set-shelf-cursor session target)))))
+
+(defun etaf-reader--press-book (session book)
+  "Select BOOK on the shelf, or open it when it is already selected.
+A second press opens, which is the keyboard and mouse equivalent of the
+double click the design calls for without counting clicks."
+  (if (equal (plist-get book :id) (etaf-reader--read session :shelf-cursor))
+      (etaf-reader-open-book session book)
+    (etaf-reader--write session :shelf-cursor (plist-get book :id))
+    book))
+
+(defun etaf-reader-set-facet (session kind value)
+  "Narrow the shelf to books whose KIND equals VALUE.
+KIND is `format' or `author'; VALUE nil clears that facet. The library page
+returns to its first page so the change is visible."
+  (unless (memq kind '(format author))
+    (signal 'etaf-reader-error (list "未知分类" kind)))
+  (etaf-batch
+    (etaf-reader--write session (if (eq kind 'format) :facet-format :facet-author)
+                        (and value (not (string-empty-p value)) value))
+    (etaf-reader--write session :shelf-page 0))
+  (etaf-reader-books session))
+
+(defun etaf-reader--toggle-detail (session)
+  "Show or hide SESSION's detail panel."
+  (etaf-reader--write session :detail (not (etaf-reader--read session :detail))))
+
+(defun etaf-reader--toggle-sidebar (session)
+  "Show or hide SESSION's sidebar."
+  (etaf-reader--write session :sidebar (not (etaf-reader--read session :sidebar))))
 
 (defun etaf-reader-show-pane (session pane)
   "Show PANE in SESSION, or close it when nil or already open.

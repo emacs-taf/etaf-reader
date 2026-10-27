@@ -28,6 +28,9 @@
 
 (declare-function etaf-reader-search-command "etaf-reader-app")
 (declare-function etaf-reader--direction "etaf-reader-app" (direction))
+(declare-function etaf-reader-export-command "etaf-reader-app" ())
+(declare-function etaf-reader-refresh-library "etaf-reader-model" (session))
+(declare-function etaf-reader-open-book "etaf-reader-model" (session book &optional parser))
 
 (defun etaf-reader--color-key (color)
   "Return COLOR (a string like \"red\") as a palette keyword."
@@ -484,117 +487,458 @@ rebuilding."
 ;;; Shelf
 ;;; ---------------------------------------------------------------------------
 
+;;; ---------------------------------------------------------------------------
+;;; Library shell
+;;; ---------------------------------------------------------------------------
+
+(defconst etaf-reader--cover-rows 8
+  "Text lines a shelf cover occupies.")
+
+(defconst etaf-reader--cover-columns 12
+  "Character columns a shelf cover occupies.")
+
+(defun etaf-reader--line (theme key)
+  "Return a one pixel border line in THEME's KEY color."
+  (list '(px 1) 'solid (etaf-reader-color key theme)))
+
+(defconst etaf-reader--cover-tints
+  '((:accent-soft :accent-text) (:green-soft :green) (:orange-soft :orange)
+    (:purple-soft :purple) (:red-soft :red) (:panel2 :muted))
+  "Fill and ink of a generated cover, paired by tone.
+A book without an extracted cover still reads as a book front, and every
+tone comes from the current palette.")
+
+(defun etaf-reader--cover-path (book)
+  "Return BOOK's cached cover file name, or nil.
+The View only builds the name; a missing file is the image Host's
+placeholder, not a render-time disk check."
+  (let ((cover (plist-get book :cover)))
+    (unless (or (null cover) (string-empty-p cover))
+      (expand-file-name cover (etaf-reader--cache-book-directory (plist-get book :id))))))
+
+(defun etaf-reader--cover-tint (theme title)
+  "Return (FILL . INK) for a generated cover of TITLE."
+  (let* ((index (mod (cl-loop for character across (or title "")
+                              sum (logand character 255))
+                     (length etaf-reader--cover-tints)))
+         (pair (nth index etaf-reader--cover-tints)))
+    (cons (etaf-reader-color (car pair) theme)
+          (etaf-reader-color (cadr pair) theme))))
+
 (defun etaf-reader--book-percent (session book)
   "Return BOOK's progress percent from SESSION's cached states."
   (or (plist-get (etaf-reader-book-state session (plist-get book :id)) :percent)
       0))
 
-(defun etaf-reader--book-row (session book theme)
-  "Return the shelf row View of BOOK."
-  (let ((percent (etaf-reader--book-percent session book)))
+(defun etaf-reader--shelf-title (session)
+  "Return the shelf's current view title."
+  (let ((format (etaf-reader--read session :facet-format))
+        (author (etaf-reader--read session :facet-author)))
+    (cond (format format)
+          (author author)
+          (t (pcase (etaf-reader--read session :filter)
+               ('reading "在读") ('unread "未读") ('finished "已读")
+               (_ "全部书籍"))))))
+
+;;; Sidebar
+
+(defun etaf-reader--view-sidebar-item (theme key label count selected on-press)
+  "Return one sidebar row: KEY, LABEL, COUNT and the selected marker."
+  (etaf-view
+   (etaf-button :key key :variant 'ghost :width 'stretch :padding '((lh 0) (ch 1))
+                :label label :aria-selected (and selected t)
+                :on-press on-press
+     (flex :width 'stretch :height '(lh 1) :align-items 'center
+           :gap '((lh 0) (ch 1))
+       (box :width '(px 2) :height '(lh 1)
+            :background-color (if selected
+                                  (etaf-reader-color :accent theme)
+                                (etaf-reader-color :sidebar theme)))
+       (box :flex-grow 1 :overflow 'hidden
+         (text :font-weight (if selected 'bold 'normal)
+               :color (if selected (etaf-reader-color :accent-text theme)
+                        (etaf-reader-color :ink theme))
+               (expr label)))
+       (expr (when count
+               (etaf-view
+                (text :color (if selected (etaf-reader-color :accent-text theme)
+                               (etaf-reader-color :dim theme))
+                      (expr (number-to-string count))))))))))
+
+(defun etaf-reader--view-sidebar-section (theme title count)
+  "Return a sidebar group heading with TITLE and COUNT."
+  (etaf-view
+   (flex :height '(lh 1) :width 'stretch :align-items 'center
+         :padding '((lh 0) (ch 1))
+     (box :flex-grow 1 (text :color (etaf-reader-color :dim theme) (expr title)))
+     (expr (when count
+             (etaf-view
+              (text :color (etaf-reader-color :faint theme)
+                    (expr (number-to-string count)))))))))
+
+(defun etaf-reader--view-shelf-sidebar (session theme facets)
+  "Return SESSION's shelf sidebar with navigation, formats and authors."
+  (let* ((filter (etaf-reader--read session :filter))
+         (format-facet (etaf-reader--read session :facet-format))
+         (author-facet (etaf-reader--read session :facet-author))
+         (formats (seq-take (plist-get facets :formats) 5))
+         (authors (seq-take (plist-get facets :authors) 6)))
     (etaf-view
-     (etaf-button :key (plist-get book :id) :width 'stretch
-                  :variant 'ghost :padding '((lh 0) (ch 1))
-                  :label (or (plist-get book :title) "打开书籍")
-                  :help-echo "打开这本书并继续上次阅读"
-                  :on-press (lambda ()
-                              (etaf-reader-guard session
-                                                 (lambda ()
-                                                   (etaf-reader-open-book session book))))
-      (flex :width 'stretch :height '(lh 5)
-            :align-items 'center :gap '((lh 0) (ch 2))
-       (box :width '(ch 8) :height '(lh 4) :text-align 'center
-            :bgcolor (etaf-reader-color :cover theme)
-            :color (etaf-reader-color :accent theme)
-         (expr
-          (if (string-empty-p (or (plist-get book :cover) ""))
-              (etaf-view (etaf-avatar :name (or (plist-get book :title) "书") :variant 'neutral))
-            (etaf-node 'image
-                       (list :src (expand-file-name
-                                   (plist-get book :cover)
-                                   (etaf-reader--cache-book-directory (plist-get book :id)))
-                             :columns 8 :rows 4) nil))))
-       (column :flex-grow 1 :flex-basis '(ch 0) :min-width '(ch 0) :item-gap '(lh 0)
-         (box :height '(lh 1) :overflow 'hidden :font-weight 'bold
-           (text (expr (or (plist-get book :title) "未命名"))))
-         (box :height '(lh 1) :overflow 'hidden
-              :color (etaf-reader-color :muted theme)
-           (text (expr (string-join
-                        (delq nil
-                              (list (or (plist-get book :author) "")
-                                    (upcase (or (plist-get book :format) ""))
-                                    (and (> (or (plist-get book :pages) 0) 0)
-                                         (format "%d 页" (plist-get book :pages)))
-                                    (and (> (or (plist-get book :chapters) 0) 0)
-                                         (format "%d 章" (plist-get book :chapters)))))
-                        " · "))))
-         (box :height '(lh 1) :overflow 'hidden
-              :color (etaf-reader-color :dim theme)
-           (text (expr (let ((state (etaf-reader-book-state session (plist-get book :id))))
-                         (if (and state (> (or (plist-get state :last_read) 0) 0))
-                             (format "已读 %.1f%% · %s"
-                                     percent
-                                     (format-time-string
-                                      "%m-%d %H:%M"
-                                      (seconds-to-time (plist-get state :last_read))))
-                           (format "未读 · %.1f%%" percent))))))))))))
+     (column :width '(ch 26) :height 'stretch :flex-shrink 0 :overflow 'hidden
+             :background-color (etaf-reader-color :sidebar theme)
+             :border-right (etaf-reader--line theme :line)
+             :item-gap '(lh 0)
+             :padding '((lh 1) (ch 1) (lh 1) (ch 1))
+       (column :padding '((lh 1) (ch 1)) :item-gap '(lh 0)
+               :background-color (etaf-reader-color :raised theme)
+               :border (etaf-reader--line theme :line)
+         (flex :width 'stretch :height '(lh 1) :align-items 'center
+           (text :font-weight 'bold "本地书库")
+           (box :flex-grow 1)
+           (text :color (etaf-reader-color :dim theme) "›"))
+         (text :color (etaf-reader-color :dim theme) "~/ebooks")
+         (text :color (etaf-reader-color :dim theme)
+               (expr (format "%d 本" (or (plist-get facets :total) 0)))))
+       (box :height '(lh 1))
+       (expr (etaf-reader--view-sidebar-item
+              theme 'all "全部书籍" (plist-get facets :total)
+              (eq filter 'all)
+              (lambda () (etaf-reader-filter-library
+                          session (etaf-reader--read session :shelf-query) 'all))))
+       (expr (etaf-reader--view-sidebar-item
+              theme 'reading "在读" (plist-get facets :reading)
+              (eq filter 'reading)
+              (lambda () (etaf-reader-filter-library
+                          session (etaf-reader--read session :shelf-query) 'reading))))
+       (expr (etaf-reader--view-sidebar-item
+              theme 'unread "未读" (plist-get facets :unread)
+              (eq filter 'unread)
+              (lambda () (etaf-reader-filter-library
+                          session (etaf-reader--read session :shelf-query) 'unread))))
+       (expr (etaf-reader--view-sidebar-item
+              theme 'finished "已读" (plist-get facets :finished)
+              (eq filter 'finished)
+              (lambda () (etaf-reader-filter-library
+                          session (etaf-reader--read session :shelf-query) 'finished))))
+       (box :height '(lh 2))
+       (expr (etaf-reader--view-sidebar-section theme "格式" (length formats)))
+       (expr (mapcar
+              (lambda (row)
+                (etaf-reader--view-sidebar-item
+                 theme (format "format:%s" (car row)) (car row) (cdr row)
+                 (equal (car row) format-facet)
+                 (lambda () (etaf-reader-set-facet
+                             session 'format
+                             (unless (equal (car row) (etaf-reader--read session :facet-format))
+                               (car row))))))
+              formats))
+       (box :height '(lh 2))
+       (expr (etaf-reader--view-sidebar-section theme "作者" (length authors)))
+       (expr (mapcar
+              (lambda (row)
+                (etaf-reader--view-sidebar-item
+                 theme (format "author:%s" (car row)) (car row) (cdr row)
+                 (equal (car row) author-facet)
+                 (lambda () (etaf-reader-set-facet
+                             session 'author
+                             (unless (equal (car row) (etaf-reader--read session :facet-author))
+                               (car row))))))
+              authors))
+       (box :flex-grow 1)
+       (column :item-gap '(lh 0) :width 'stretch
+         (box :height '(lh 1) :width 'stretch
+              :border-bottom (etaf-reader--line theme :line))
+         (etaf-button :label "扫描书库" :variant 'ghost :width 'stretch
+                      :padding '((lh 0) (ch 1))
+                      :on-press (lambda () (etaf-reader-refresh-library session)))
+         (etaf-button :label "阅读设置" :variant 'ghost :width 'stretch
+                      :padding '((lh 0) (ch 1))
+                      :on-press (lambda () (etaf-reader-show-pane session 'settings))))))))
+
+;;; Toolbar, grid, footer
+
+(defun etaf-reader--view-shelf-toolbar (session theme page)
+  "Return SESSION's shelf toolbar for PAGE."
+  (etaf-view
+   (flex :height '(lh 3) :width 'stretch :align-items 'center
+         :padding '((lh 0) (ch 2)) :gap '((lh 0) (ch 1))
+     (text :font-weight 'bold (expr (etaf-reader--shelf-title session)))
+     (text :color (etaf-reader-color :dim theme)
+           (expr (format "%d 本" (plist-get page :total))))
+     (box :flex-grow 1)
+     (etaf-search-field :value (etaf-reader--read session :shelf-query)
+                        :placeholder "搜索书名、作者" :width '(ch 24)
+                        :on-change (lambda (value)
+                                     (etaf-reader-filter-library
+                                      session value
+                                      (etaf-reader--read session :filter))))
+     (etaf-menu :label "排序"
+                :items '((:key recent :label "最近阅读") (:key title :label "书名")
+                         (:key author :label "作者"))
+                :on-select (lambda (key)
+                             (etaf-reader-filter-library
+                              session (etaf-reader--read session :shelf-query)
+                              (etaf-reader--read session :filter) key)))
+     (etaf-button :label "详情" :variant 'ghost
+                  :aria-selected (and (etaf-reader--read session :detail) t)
+                  :on-press (lambda () (etaf-reader--toggle-detail session)))
+     (etaf-button :label "扫描书籍" :variant 'primary
+                  :on-press (lambda () (etaf-reader-refresh-library session))))))
+
+(defun etaf-reader--view-shelf-cover (session theme book)
+  "Return one book standing in the shelf, the way the design lifts a book."
+  (let* ((title (or (plist-get book :title) "未命名"))
+         (selected (equal (plist-get book :id) (etaf-reader--read session :shelf-cursor)))
+         (path (etaf-reader--cover-path book))
+         (tint (etaf-reader--cover-tint theme title)))
+    (etaf-view
+     (etaf-button :key (plist-get book :id) :variant 'ghost :pointer 'hand
+                  :width (list 'ch etaf-reader--cover-columns)
+                  :height '(lh 9) :padding '((lh 0) (ch 0))
+                  :label (format "《%s》" title)
+                  :aria-label (format "《%s》，%s" title (or (plist-get book :author) "未知作者"))
+                  :help-echo (if selected "再按一次打开这本书" "选中这本书")
+                  :on-press (lambda () (etaf-reader-guard
+                                        session (lambda () (etaf-reader--press-book session book))))
+       (flex :flex-direction 'column :width 'stretch :height '(lh 9) :gap '((lh 0) (ch 0))
+             :justify-content (if selected 'flex-start 'flex-end)
+         (box :width 'stretch :height (list 'lh etaf-reader--cover-rows)
+              :overflow 'hidden :background-color (car tint)
+              :border (etaf-reader--line theme :line)
+           (expr (when path
+                   (etaf-node 'image
+                              (list :src path
+                                    :columns etaf-reader--cover-columns
+                                    :rows etaf-reader--cover-rows)
+                              nil)))
+           (expr (unless path
+                   (etaf-view
+                    (flex :flex-direction 'column :width 'stretch :height 'stretch
+                          :overflow 'hidden :justify-content 'flex-end
+                          :padding '((lh 1) (ch 1))
+                      (text :font-weight 'bold :color (cdr tint) (expr title))))))))))))
+
+(defun etaf-reader--view-shelf-progress (session theme book)
+  "Return BOOK's reading meter: a three pixel line under its cover."
+  (let* ((percent (max 0 (min 100 (etaf-reader--book-percent session book))))
+         (filled (round (* percent etaf-reader--cover-columns 0.01))))
+    (etaf-view
+     (flex :width (list 'ch etaf-reader--cover-columns) :height '(lh 1)
+           :align-items 'flex-end
+       (box :width (list 'ch filled)
+            :border-bottom (list '(px 1) 'solid (etaf-reader-color :accent theme)))
+       (box :flex-grow 1
+            :border-bottom (list '(px 1) 'solid (etaf-reader-color :line theme)))))))
+
+(defun etaf-reader--view-shelf-label (session theme book)
+  "Return BOOK's title and author under the shelf board."
+  (let* ((selected (equal (plist-get book :id) (etaf-reader--read session :shelf-cursor)))
+         (title (or (plist-get book :title) "未命名")))
+    (etaf-view
+     (column :width (list 'ch etaf-reader--cover-columns) :height '(lh 2)
+             :item-gap '(lh 0) :overflow 'hidden
+       (box :height '(lh 1) :overflow 'hidden
+         (text :font-weight (if selected 'bold 'normal)
+               :color (if selected (etaf-reader-color :accent-text theme)
+                        (etaf-reader-color :ink theme))
+               (expr title)))
+       (box :height '(lh 1) :overflow 'hidden
+         (text :color (etaf-reader-color :dim theme)
+               (expr (or (plist-get book :author) "未知作者"))))))))
+
+(defun etaf-reader--view-shelf-board (session theme books)
+  "Return the board the shelf's books stand on, with the selected marker."
+  (etaf-view
+   (flex :width 'stretch :height '(lh 1) :align-items 'stretch
+     (expr (mapcar
+            (lambda (book)
+              (let ((selected (equal (plist-get book :id)
+                                     (etaf-reader--read session :shelf-cursor))))
+                (etaf-view
+                 (box :width (list 'ch (+ etaf-reader--cover-columns etaf-reader--cell-gap))
+                      :height '(lh 1)
+                      :background-color (etaf-reader-color :plank-face theme)
+                      :border-top (etaf-reader--line theme :plank-top)
+                      :border-bottom (etaf-reader--line theme :plank-edge)
+                   (expr (when selected
+                           (etaf-view
+                            (box :width '(ch 4) :height '(lh 1)
+                                 :margin-left '(ch 4)
+                                 :border-bottom (list '(px 1) 'solid
+                                                      (etaf-reader-color :accent theme))))))))))
+            books))
+     (box :flex-grow 1 :height '(lh 1)
+          :background-color (etaf-reader-color :plank-face theme)
+          :border-top (etaf-reader--line theme :plank-top)
+          :border-bottom (etaf-reader--line theme :plank-edge)))))
+
+(defun etaf-reader--view-shelf-row (session theme books)
+  "Return one shelf of BOOKS: covers, meters, board and labels."
+  (etaf-view
+   (column :width 'stretch :item-gap '(lh 0)
+     (flex :width 'stretch :height '(lh 9) :align-items 'flex-end
+           :gap (list '(lh 0) (list 'ch etaf-reader--cell-gap))
+       (expr (mapcar (lambda (book) (etaf-reader--view-shelf-cover session theme book)) books)))
+     (flex :width 'stretch :height '(lh 1)
+           :gap (list '(lh 0) (list 'ch etaf-reader--cell-gap))
+       (expr (mapcar (lambda (book) (etaf-reader--view-shelf-progress session theme book))
+                     books)))
+     (expr (etaf-reader--view-shelf-board session theme books))
+     (flex :width 'stretch :height '(lh 2)
+           :gap (list '(lh 0) (list 'ch etaf-reader--cell-gap))
+       (expr (mapcar (lambda (book) (etaf-reader--view-shelf-label session theme book))
+                     books))))))
+
+(defun etaf-reader--shelf-groups (items columns)
+  "Split ITEMS into rows of COLUMNS books."
+  (let (rows)
+    (while items
+      (push (seq-take items columns) rows)
+      (setq items (nthcdr columns items)))
+    (nreverse rows)))
+
+(defun etaf-reader--view-shelf-footer (session theme page)
+  "Return SESSION's shelf footer for PAGE."
+  (etaf-view
+   (flex :height '(lh 3) :width 'stretch :align-items 'center
+         :padding '((lh 0) (ch 2))
+         :border-top (etaf-reader--line theme :line)
+     (etaf-button :label "上一页" :variant 'ghost
+                  :disabled (= (plist-get page :index) 0)
+                  :on-press (lambda () (etaf-reader-page-library session -1)))
+     (text :color (etaf-reader-color :muted theme)
+           (expr (format "第 %d / %d 页" (1+ (plist-get page :index))
+                         (plist-get page :pages))))
+     (etaf-button :label "下一页" :variant 'ghost
+                  :disabled (= (1+ (plist-get page :index)) (plist-get page :pages))
+                  :on-press (lambda () (etaf-reader-page-library session 1)))
+     (box :flex-grow 1)
+     (text :color (etaf-reader-color :dim theme)
+           (expr (format "共 %d 本" (plist-get page :total)))))))
+
+;;; Detail panel
+
+(defun etaf-reader--view-detail (session theme book)
+  "Return SESSION's detail panel for BOOK."
+  (let* ((title (or (plist-get book :title) "未命名"))
+         (percent (etaf-reader--book-percent session book))
+         (format (upcase (or (plist-get book :format) "")))
+         (colors (etaf-reader-format-colors format theme))
+         (path (etaf-reader--cover-path book))
+         (tint (etaf-reader--cover-tint theme title))
+         (chapters (plist-get book :chapters))
+         (pages (plist-get book :pages))
+         (size (plist-get book :size)))
+    (etaf-view
+     (column :width '(ch 38) :height 'stretch :flex-shrink 0 :overflow 'hidden
+             :background-color (etaf-reader-color :panel theme)
+             :border-left (etaf-reader--line theme :line)
+             :padding '((lh 1) (ch 2) (lh 1) (ch 2)) :item-gap '(lh 1)
+       (flex :flex-direction 'column :width 'stretch :height '(lh 14)
+             :justify-content 'center :align-items 'center :gap '((lh 0) (ch 0))
+             :background-color (etaf-reader-color :subtle theme)
+         (box :width '(ch 18) :height '(lh 12) :overflow 'hidden
+              :border (etaf-reader--line theme :line)
+           (expr (when path
+                   (etaf-node 'image (list :src path :columns 18 :rows 12) nil)))
+           (expr (unless path
+                   (etaf-view
+                    (flex :flex-direction 'column :width 'stretch :height 'stretch
+                          :overflow 'hidden :justify-content 'center :align-items 'center
+                          :wrap-mode 'word :text-align 'center
+                            :padding '((lh 1) (ch 1))
+                      (text :font-weight 'bold :color (cdr tint) (expr title))))))))
+       (box :width 'stretch :text-align 'center :overflow 'hidden
+         (text :font-weight 'bold (expr title)))
+       (box :width 'stretch :text-align 'center :overflow 'hidden
+         (text :color (etaf-reader-color :muted theme)
+               (expr (or (plist-get book :author) "未知作者"))))
+       (box :width 'stretch :text-align 'center
+         (text :color (etaf-reader-color :dim theme)
+               (expr (if (> percent 0) (format "已读 %d%%" (round percent)) "未读"))))
+       (box :width 'stretch :height '(lh 1) :border-bottom (etaf-reader--line theme :line))
+       (text :font-weight 'bold :color (etaf-reader-color :dim theme) "详情")
+       (expr (etaf-reader--view-detail-row theme "格式" format))
+       (expr (etaf-reader--view-detail-row
+              theme "页数" (if (and pages (> pages 0)) (format "%d 页" pages) "未分页")))
+       (expr (etaf-reader--view-detail-row
+              theme "章节" (if (and chapters (> chapters 0)) (format "%d 章" chapters) "—")))
+       (expr (etaf-reader--view-detail-row theme "大小" (etaf-reader--file-size size)))
+       (box :width 'stretch :height '(lh 1) :border-bottom (etaf-reader--line theme :line))
+       (text :font-weight 'bold :color (etaf-reader-color :dim theme) "文件")
+       (flex :width 'stretch :height '(lh 1) :align-items 'center
+             :gap '((lh 0) (ch 1))
+         (box :width '(ch 6) :height '(lh 1) :text-align 'center
+              :background-color (cdr colors)
+           (text :color (car colors) (expr format)))
+         (box :flex-grow 1 :overflow 'hidden
+           (text (expr (file-name-nondirectory (or (plist-get book :path) ""))))))
+       (box :flex-grow 1)
+       (etaf-button :label (if (> percent 0) "继续阅读" "开始阅读") :variant 'primary
+                    :width 'stretch
+                    :on-press (lambda () (etaf-reader-guard
+                                          session (lambda () (etaf-reader-open-book session book)))))
+       (etaf-button :label "从头开始" :variant 'secondary :width 'stretch
+                    :on-press (lambda () (etaf-reader-guard
+                                          session (lambda ()
+                                                    (etaf-reader-open-book session book)
+                                                    (etaf-reader-goto-percent session 0)))))
+       (etaf-button :label "导出笔记" :variant 'ghost :width 'stretch
+                    :on-press (lambda () (etaf-reader-export-command)))))))
+
+(defun etaf-reader--view-detail-row (theme label value)
+  "Return one LABEL and VALUE row of the detail panel."
+  (etaf-view
+   (flex :width 'stretch :height '(lh 1) :align-items 'center
+         :gap '((lh 0) (ch 1))
+     (box :width '(ch 8) (text :color (etaf-reader-color :dim theme) (expr label)))
+     (box :flex-grow 1 :overflow 'hidden (text (expr value))))))
+
+(defun etaf-reader--file-size (bytes)
+  "Return BYTES as a short human readable size."
+  (cond ((null bytes) "—")
+        ((>= bytes (* 1024 1024)) (format "%.1f MB" (/ bytes 1048576.0)))
+        ((>= bytes 1024) (format "%d KB" (/ bytes 1024)))
+        (t (format "%d B" bytes))))
+
+;;; Whole shelf
 
 (defun etaf-reader--view-shelf (session)
-  "Return the paged, searchable shelf of SESSION."
+  "Return SESSION's shelf: sidebar, grid, detail panel.
+The grid reflows with the window, and the detail panel is the preview of the
+shelf cursor; pressing a cover selects it, pressing it again opens the book."
   (let* ((theme (etaf-reader--read session :theme))
          (page (etaf-reader-library-page session))
-         (books (plist-get page :items))
-         (filter (etaf-reader--read session :filter))
-         (query (etaf-reader--read session :shelf-query)))
+         (items (plist-get page :items))
+         (grid (etaf-reader--shelf-grid session))
+         (columns (max 1 (plist-get grid :columns)))
+         (facets (etaf-reader--library-facets session))
+         (sidebar (etaf-reader--read session :sidebar))
+         (width (or (plist-get (etaf-reader--read session :metrics) :window-columns) 160))
+         (detail (and (etaf-reader--read session :detail) (>= width 130)))
+         (book (or (let ((id (etaf-reader--read session :shelf-cursor)))
+                     (when id (seq-find (lambda (row) (equal id (plist-get row :id))) items)))
+                   (car items))))
     (etaf-view
-     (flex :flex-direction 'column :width 'stretch :height 'stretch
+     (flex :flex-direction 'row :width 'stretch :height 'stretch
            :background-color (etaf-reader-color :bg theme)
            :color (etaf-reader-color :ink theme)
-           :padding '((lh 1) (ch 3)) :gap '((lh 0) (ch 0))
-       (flex :width 'stretch :height '(lh 3) :flex-shrink 0
-             :align-items 'center :gap '((lh 0) (ch 1))
-         (text :font-weight 'bold "本地书库")
-         (box :flex-grow 1 :flex-basis '(ch 0) :min-width '(ch 0))
-         (etaf-button :label "搜索" :variant 'ghost
-                      :on-press
-                      (lambda ()
-                        (etaf-reader-filter-library
-                         session (etaf-call-with-input
-                                  (lambda () (read-string "书名或作者：" query))))))
-         (etaf-menu :label "排序"
-                    :items '((:key recent :label "最近阅读")
-                             (:key title :label "书名") (:key author :label "作者"))
-                    :on-select (lambda (key)
-                                 (etaf-reader-filter-library session query nil key)))
-         (etaf-button :label "扫描" :variant 'ghost
-                      :on-press (lambda () (etaf-reader-refresh-library session)))
-         (etaf-button :label "设置" :variant 'ghost
-                      :on-press (lambda () (etaf-reader-show-pane session 'settings))))
-       (box :height '(lh 2) :flex-shrink 0
-         (etaf-tabs :items '((:key all :label "全部") (:key reading :label "在读")
-                             (:key unread :label "未读") (:key finished :label "已读"))
-                    :active filter
-                    :on-change (lambda (key)
-                                 (etaf-reader-filter-library session query key))))
-       (column :width 'stretch :flex-grow 1 :flex-basis '(lh 0)
-               :min-height '(lh 0) :overflow 'hidden :item-gap '(lh 0)
-         (etaf-empty :if (null books)
-                     :title (if (string-empty-p query) "书架是空的" "没有找到这本书")
-                     :description "把电子书放进 ~/ebooks 后扫描，或换个书名、作者试试")
-         (expr (mapcar (lambda (book) (etaf-reader--book-row session book theme)) books)))
-       (flex :width 'stretch :height '(lh 3) :flex-shrink 0
-             :align-items 'center :gap '((lh 0) (ch 1))
-         (etaf-button :label "上一页" :variant 'ghost
-                      :disabled (= (plist-get page :index) 0)
-                      :on-press (lambda () (etaf-reader-page-library session -1)))
-         (text (expr (format "%d / %d · %d 本"
-                             (1+ (plist-get page :index)) (plist-get page :pages)
-                             (plist-get page :total))))
-         (etaf-button :label "下一页" :variant 'ghost
-                      :disabled (= (1+ (plist-get page :index)) (plist-get page :pages))
-                      :on-press (lambda () (etaf-reader-page-library session 1)))
-         (etaf-button :if (not (string-empty-p query)) :label "清除搜索" :variant 'ghost
-                      :on-press (lambda () (etaf-reader-filter-library session ""))))))))
+           :gap '((lh 0) (ch 0))
+       (expr (when sidebar (etaf-reader--view-shelf-sidebar session theme facets)))
+       (column :flex-grow 1 :flex-basis '(ch 0) :min-width '(ch 0)
+               :height 'stretch :item-gap '(lh 0) :overflow 'hidden
+         (expr (etaf-reader--view-shelf-toolbar session theme page))
+         (column :flex-grow 1 :flex-basis '(lh 0) :min-height '(lh 0) :overflow 'hidden
+                 :padding '((lh 0) (ch 2)) :item-gap '(lh 1)
+           (etaf-empty :if (null items)
+                       :title (if (string-empty-p (etaf-reader--read session :shelf-query))
+                                  "书架是空的" "没有找到这本书")
+                       :description "把电子书放进 ~/ebooks 后扫描，或换个书名、作者试试")
+           (expr (mapcar (lambda (row) (etaf-reader--view-shelf-row session theme row))
+                         (etaf-reader--shelf-groups items columns))))
+         (expr (etaf-reader--view-shelf-footer session theme page)))
+       (expr (when (and detail book)
+               (etaf-reader--view-detail session theme book)))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Navigation and settings panes

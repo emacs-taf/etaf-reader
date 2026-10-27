@@ -38,37 +38,73 @@ reading.")
 ;;: One entry per palette.  The six annotation colors come in a strong ink
 ;;: (underline styles and toolbar dots) and a soft tint (highlight fill).
 (defconst etaf-reader--palettes
-  '((dark :bg "#0F1216" :panel "#151A21" :panel2 "#1B212B" :line "#242C38"
-          :ink "#E8ECF2" :muted "#9AA5B4" :dim "#66707F"
-          :accent "#5B8DEF" :accent-soft "#1A2436" :cover "#232B37"
-          :sel "#2C3A52" :quote "#8EA8D8" :gold "#E4B15E"
-          :red "#F0656F" :red-soft "#3A2026"
-          :orange "#E8944A" :orange-soft "#3A2A1A"
-          :yellow "#D9B13B" :yellow-soft "#37301A"
-          :green "#54B87A" :green-soft "#1D3326"
-          :blue "#5B8DEF" :blue-soft "#1E2C44"
-          :purple "#A279D8" :purple-soft "#2B2340")
-    (light :bg "#FFFFFF" :panel "#F7F8FA" :panel2 "#EDF0F4" :line "#E1E6EC"
-           :ink "#1C2330" :muted "#5A6371" :dim "#8A93A0"
-           :accent "#2F6FED" :accent-soft "#E8EFFD" :cover "#E1E6EC"
-           :sel "#CFE0FB" :quote "#4A6FC0" :gold "#B07A16"
-           :red "#D93A44" :red-soft "#FCE4E5"
-           :orange "#C46A16" :orange-soft "#FBEBD9"
-           :yellow "#A8861B" :yellow-soft "#FAF0CD"
-           :green "#2E7D5B" :green-soft "#DFF3E8"
-           :blue "#2F6FED" :blue-soft "#E3EDFD"
-           :purple "#7A4FC0" :purple-soft "#EEE6FA")
-    (sepia :bg "#F4EBD9" :panel "#EFE4CD" :panel2 "#E7D8BC" :line "#D9C5A2"
-           :ink "#3B3225" :muted "#6D5E47" :dim "#95846A"
-           :accent "#8A6A2F" :accent-soft "#EDE0C4" :cover "#DCC9A6"
-           :sel "#E4D3B2" :quote "#7A6440" :gold "#8A6A2F"
-           :red "#B0453A" :red-soft "#F0DCD4"
-           :orange "#A2641F" :orange-soft "#EFE0C8"
-           :yellow "#8F7517" :yellow-soft "#EEE4C0"
-           :green "#4C7A54" :green-soft "#DFE8D4"
-           :blue "#3F6293" :blue-soft "#DFE4EE"
-           :purple "#6E5590" :purple-soft "#E7DFF0"))
-  "Palette of every supported appearance, keyed by mode.")
+  '((dark :bg "#111110" :sidebar "#191918" :panel "#191918" :panel2 "#222221"
+          :subtle "#222221" :raised "#222221" :hover "#2a2a28" :pressed "#31312e"
+          :line "#31312e" :border "#3b3a37" :border-strong "#62605b"
+          :ink "#eeeeec" :muted "#b5b3ad" :dim "#6f6d66" :faint "#494844"
+          :accent "#3e63dd" :accent-text "#9eb1ff" :accent-soft "#1d2e62"
+          :cover "#222221" :sel "#182449" :quote "#9eb1ff"
+          :plank-face "#2a2a28" :plank-top "#3b3a37" :plank-edge "#191918"
+          :gold "#f3d673"
+          :red "#ff9592" :red-soft "#3b1219"
+          :orange "#ff9d5c" :orange-soft "#3a2410"
+          :yellow "#f3d673" :yellow-soft "#37301a"
+          :green "#3dd68c" :green-soft "#132d21"
+          :blue "#9eb1ff" :blue-soft "#1d2e62"
+          :purple "#baa7ff" :purple-soft "#291f43")
+    (light :bg "#f9f9f8" :sidebar "#f1f0ef" :panel "#ffffff" :panel2 "#f1f0ef"
+           :subtle "#f1f0ef" :raised "#ffffff" :hover "#e9e8e6" :pressed "#e2e1de"
+           :line "#e2e1de" :border "#dad9d6" :border-strong "#bcbbb5"
+           :ink "#21201c" :muted "#63635e" :dim "#8d8d86" :faint "#bcbbb5"
+           :accent "#3e63dd" :accent-text "#3a5bc7" :accent-soft "#e1e9ff"
+           :cover "#f1f0ef" :sel "#edf2fe" :quote "#3a5bc7"
+           :plank-face "#e2e1de" :plank-top "#ffffff" :plank-edge "#cfceca"
+           :gold "#b07a16"
+           :red "#ce2c31" :red-soft "#feebec"
+           :orange "#c46a16" :orange-soft "#fbead9"
+           :yellow "#a8861b" :yellow-soft "#faf0cd"
+           :green "#218358" :green-soft "#e6f6eb"
+           :blue "#3e63dd" :blue-soft "#e1e9ff"
+           :purple "#6550b9" :purple-soft "#f4f0fe")
+    (sepia :bg "#f6efdf" :sidebar "#f0e7d3" :panel "#fbf6ea" :panel2 "#f0e7d3"
+           :subtle "#f0e7d3" :raised "#fbf6ea" :hover "#e8dcc3" :pressed "#ddceb0"
+           :line "#e0d3b6" :border "#d6c6a4" :border-strong "#b7a37c"
+           :ink "#3b3225" :muted "#6d5e47" :dim "#95846a" :faint "#b7a37c"
+           :accent "#8a6a2f" :accent-text "#7a5c24" :accent-soft "#ece0c6"
+           :cover "#efe4cd" :sel "#ece0c6" :quote "#7a6440"
+           :plank-face "#e8dcc3" :plank-top "#fbf6ea" :plank-edge "#d6c6a4"
+           :gold "#8a6a2f"
+           :red "#b0453a" :red-soft "#f0dcd4"
+           :orange "#a2641f" :orange-soft "#efe0c8"
+           :yellow "#8f7517" :yellow-soft "#eee4c0"
+           :green "#4c7a54" :green-soft "#dfe8d4"
+           :blue "#3f6293" :blue-soft "#dfe4ee"
+           :purple "#6e5590" :purple-soft "#e7dff0"))
+  "Palette of every supported appearance, keyed by mode.
+The steps come from the Radix sand and indigo scales, so the three modes
+share one colour system instead of three unrelated sets.")
+
+(defconst etaf-reader--format-colors
+  '((dark (epub "#3dd68c" "#132d21") (pdf "#ff9592" "#3b1219")
+          (mobi "#ffe7b3" "#302008") (azw3 "#baa7ff" "#291f43"))
+    (light (epub "#218358" "#e6f6eb") (pdf "#ce2c31" "#feebec")
+           (mobi "#ab6400" "#fff7c2") (azw3 "#6550b9" "#f4f0fe"))
+    (sepia (epub "#4c7a54" "#dfe8d4") (pdf "#b0453a" "#f0dcd4")
+           (mobi "#a2641f" "#efe0c8") (azw3 "#6e5590" "#e7dff0")))
+  "Ink and fill of each format badge, keyed by mode.
+Formats outside the list take the palette's secondary text on a subtle fill.")
+
+(defun etaf-reader-format-colors (format &optional mode)
+  "Return (INK . FILL) for FORMAT, a format name such as \"EPUB\"."
+  (let* ((mode (if (assq (or mode etaf-reader-theme) etaf-reader--palettes)
+                   (or mode etaf-reader-theme)
+                 'dark))
+         (key (intern (downcase (or format ""))))
+         (entry (assq key (cdr (assq mode etaf-reader--format-colors)))))
+    (cond (entry (cons (nth 1 entry) (nth 2 entry)))
+          ((memq mode '(dark sepia))
+           (cons (etaf-reader-color :muted mode) (etaf-reader-color :panel2 mode)))
+          (t (cons (etaf-reader-color :muted mode) (etaf-reader-color :subtle mode))))))
 
 (defconst etaf-reader--annotation-colors
   '(red orange yellow green blue purple)
@@ -107,7 +143,7 @@ Components follow the reader's palette."
                        :fg (etaf-reader-color :ink mode)
                        :panel (etaf-reader-color :panel mode)
                        :track panel2
-                       :border (etaf-reader-color :line mode)
+                       :border (etaf-reader-color :border mode)
                        :muted (etaf-reader-color :muted mode)
                        :dim (etaf-reader-color :dim mode)
                        :accent (etaf-reader-color :accent mode)

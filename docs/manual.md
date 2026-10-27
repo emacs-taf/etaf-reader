@@ -7,12 +7,26 @@ configured directories are scanned once; later use `i` to rescan. Files are
 identified by the true path of the file, so moving a file imports it as a new
 book while an unchanged file keeps its annotations and progress.
 
-The shelf shows bounded pages rather than clipping the library after one
-screen. Search by title or author with `s` or the Search button; clear the query
-to show the whole library. Filter All/Reading/Unread/Finished and sort by recent
-reading, title or author. Page buttons and SPC/DEL reach the remaining books.
-Imported books show their cached covers; books without a cover use an initials
-avatar. Opening a book resumes its stored location.
+The shelf is one window of three regions: a sidebar, a grid of book fronts and
+a detail panel.
+
+The sidebar names the open library, counts books by reading state (All, Reading,
+Unread, Finished) and narrows the shelf by format and author; choosing a facet
+again clears it. The grid reflows with the window: every book stands on a shelf
+board with a reading meter under its cover, and a book without an extracted
+cover renders a tinted front carrying its title. `j`, `k`, `h` and `l` move the
+shelf cursor, `RET` opens the cursor's book, `d` shows or hides the detail
+panel, and SPC/DEL or the page buttons turn to the remaining books. Pressing a
+cover selects it; pressing it again opens the book.
+
+The detail panel previews the shelf cursor: cover, title, author, progress, the
+format and size of its file, and the reading actions (continue, start over,
+export notes). It hides itself when the window is narrower than 130 columns and
+its toggle no longer fits.
+
+Search by title or author with `s` or the toolbar's search field; clear the
+query to show the whole library. Sort by recent reading, title or author from
+the toolbar. Opening a book resumes its stored location.
 
 | Variable | Meaning |
 | --- | --- |

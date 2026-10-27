@@ -11,6 +11,14 @@
 
 ### Changed
 
+- The library is a three-region shelf: a sidebar with reading-state counts and
+  format and author facets, a reflowing grid of book fronts on shelf boards
+  with a reading meter per book, and a detail panel that previews the shelf
+  cursor. `j`/`k`/`h`/`l` move the cursor, `RET` opens, `d` toggles the panel,
+  and pressing a cover twice opens it. The palettes now come from one Radix
+  sand and indigo scale in every mode, so the shelf, the panels and the paper
+  share one colour system.
+
 - `etaf-reader-close` closes the open reader from any buffer, and killing
   the reader buffer directly also saves the reading position.
 

@@ -143,6 +143,11 @@
     ("]" etaf-reader-wider-command "加宽阅读栏")
     ("t" etaf-reader-toggle-theme-command "切换阅读主题")
     ("f" etaf-reader-shelf-command "返回书库")
+    ("j" etaf-reader-shelf-down-command "下一排")
+    ("k" etaf-reader-shelf-up-command "上一排")
+    ("h" etaf-reader-shelf-left-command "左一本")
+    ("l" etaf-reader-shelf-right-command "右一本")
+    ("d" etaf-reader-toggle-detail-command "详情面板")
     ("i" etaf-reader-scan-command "重新扫描书库")
     ("E" etaf-reader-export-command "导出笔记")
     ("C-c h" etaf-help "查看快捷键")
@@ -165,11 +170,20 @@ RET, and the reader's RET dispatches between a selection and activation.")
   (etaf-reader--call
    (lambda ()
      (let ((session (etaf-reader--current)))
-       (if (and (etaf-reader-selection session)
-                (etaf-reader--read session :cursor)
-                (null (etaf-reader--read session :toolbar)))
-           (etaf-reader-show-toolbar session)
-         (etaf-activate))))))
+       (cond
+        ((and (and (eq (etaf-reader--read session :view) 'shelf)
+                   (etaf-reader--read session :shelf-cursor))
+              (let* ((page (etaf-reader-library-page session))
+                     (id (etaf-reader--read session :shelf-cursor)))
+                (when-let* ((book (seq-find (lambda (row) (equal id (plist-get row :id)))
+                                            (plist-get page :items))))
+                  (etaf-reader-open-book session book)
+                  t))))
+        ((and (etaf-reader-selection session)
+              (etaf-reader--read session :cursor)
+              (null (etaf-reader--read session :toolbar)))
+         (etaf-reader-show-toolbar session))
+        (t (etaf-activate)))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Commands
@@ -428,6 +442,37 @@ selection, a focused control releases the arrows to focus movement."
        (etaf-reader-configure session :theme (or (car tail) (car themes)))
        (etaf-reader-message session
                             (format "主题：%s" (etaf-reader--read session :theme)))))))
+
+(defun etaf-reader--shelf-move-command (dx dy)
+  "Move the shelf cursor by DX cells and DY shelves."
+  (let ((session (etaf-reader--current)))
+    (when (eq (etaf-reader--read session :view) 'shelf)
+      (etaf-reader--shelf-move session dx dy))))
+
+(defun etaf-reader-shelf-down-command ()
+  "Move the shelf cursor one shelf down."
+  (interactive)
+  (etaf-reader--call (lambda () (etaf-reader--shelf-move-command 0 1))))
+
+(defun etaf-reader-shelf-up-command ()
+  "Move the shelf cursor one shelf up."
+  (interactive)
+  (etaf-reader--call (lambda () (etaf-reader--shelf-move-command 0 -1))))
+
+(defun etaf-reader-shelf-left-command ()
+  "Move the shelf cursor one book left."
+  (interactive)
+  (etaf-reader--call (lambda () (etaf-reader--shelf-move-command -1 0))))
+
+(defun etaf-reader-shelf-right-command ()
+  "Move the shelf cursor one book right."
+  (interactive)
+  (etaf-reader--call (lambda () (etaf-reader--shelf-move-command 1 0))))
+
+(defun etaf-reader-toggle-detail-command ()
+  "Show or hide the detail panel."
+  (interactive)
+  (etaf-reader--call (lambda () (etaf-reader--toggle-detail (etaf-reader--current)))))
 
 (defun etaf-reader-shelf-command ()
   "Return to the shelf."
