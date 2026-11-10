@@ -147,7 +147,7 @@
     ("k" etaf-reader-shelf-up-command "上一排")
     ("h" etaf-reader-shelf-left-command "左一本")
     ("l" etaf-reader-shelf-right-command "右一本")
-    ("d" etaf-reader-toggle-detail-command "详情面板")
+    ("d" etaf-reader-toggle-detail-command "详情面板／阅读侧栏")
     ("i" etaf-reader-scan-command "重新扫描书库")
     ("E" etaf-reader-export-command "导出笔记")
     ("C-c h" etaf-help "查看快捷键")
@@ -470,9 +470,16 @@ selection, a focused control releases the arrows to focus movement."
   (etaf-reader--call (lambda () (etaf-reader--shelf-move-command 1 0))))
 
 (defun etaf-reader-toggle-detail-command ()
-  "Show or hide the detail panel."
+  "Show or hide the shelf's detail panel, or the reading sidebar.
+The shelf has a detail panel; the reader has a chapter sidebar. Both answer
+to the same key so one binding covers whichever view is open."
   (interactive)
-  (etaf-reader--call (lambda () (etaf-reader--toggle-detail (etaf-reader--current)))))
+  (etaf-reader--call
+   (lambda ()
+     (let ((session (etaf-reader--current)))
+       (if (eq (etaf-reader--read session :view) 'reader)
+           (etaf-reader--toggle-sidebar session)
+         (etaf-reader--toggle-detail session))))))
 
 (defun etaf-reader-shelf-command ()
   "Return to the shelf."

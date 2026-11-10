@@ -22,6 +22,12 @@
   grid for a table of author, format, chapters, reading meter and last read
   time, and the facet chips beside it narrow the shelf by state, format and
   author with a count on each choice.
+- The reading view gains a chapter sidebar: the book card, the chapters around
+  the current one with it marked, and a reading progress line. `d` toggles the
+  sidebar while reading and the detail panel on the shelf, so one key covers
+  whichever view is open; narrow windows drop the sidebar instead of squeezing
+  the page.
+
 - The detail panel previews the cursor book's annotations: a 标注 section counts
   them and quotes the first three, reading them outside the render pass.
 

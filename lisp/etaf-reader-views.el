@@ -368,6 +368,75 @@ rebuilding."
            when (< from to)
            collect (seq-subseq lines from to)))
 
+(defun etaf-reader--view-reader-sidebar (session theme chapter rows)
+  "Return SESSION's reading sidebar: the book card, chapters and progress.
+ROWS bounds how many chapter entries fit under the card."
+  (let* ((book (etaf-reader--read session :book))
+         (chapters (etaf-reader--read session :chapters))
+         (title (or (plist-get book :title) "未命名"))
+         (author (or (plist-get book :author) "未知作者"))
+         (total (length chapters))
+         (index (or (plist-get chapter :index) 0))
+         (slots (max 4 (min 14 (- rows 18))))
+         (start (max 0 (min (max 0 (- total slots)) (- index (/ slots 2)))))
+         (shown (seq-take (nthcdr start chapters) slots))
+         (lines (etaf-reader--read session :lines))
+         (top (etaf-reader--read session :line))
+         (percent (if (> (length lines) 0)
+                      (max 0 (min 100 (* 100.0 (/ (float top) (length lines)))))
+                    0)))
+    (etaf-view
+     (column :width (list 'ch 26) :height 'stretch :flex-shrink 0 :overflow 'hidden
+             :background-color (etaf-reader-color :sidebar theme)
+             :border-right (etaf-reader--line theme :line)
+             :padding '((lh 1) (ch 1) (lh 0) (ch 1)) :item-gap '(lh 0)
+       (column :width 'stretch :padding '((lh 1) (ch 1)) :item-gap '(lh 0)
+               :background-color (etaf-reader-color :raised theme)
+               :border (etaf-reader--line theme :line)
+         (text :font-weight 'bold (expr (etaf-reader--clip title 21)))
+         (text :color (etaf-reader-color :muted theme)
+               (expr (etaf-reader--clip (format "%s · %d 章" author total) 21))))
+       (box :width 'stretch :height '(lh 1))
+       (flex :width 'stretch :height '(lh 1) :align-items 'center
+         (text :font-weight 'bold :color (etaf-reader-color :dim theme) "目录")
+         (box :flex-grow 1)
+         (text :color (etaf-reader-color :dim theme)
+               (expr (format "%d/%d" (1+ index) total))))
+       (expr (cl-loop for row in shown
+                      for offset from start
+                      collect (etaf-reader--view-reader-chapter
+                               session theme row offset (= offset index))))
+       (box :flex-grow 1 :height '(lh 1))
+       (box :width 'stretch :height '(lh 1)
+            :border-bottom (etaf-reader--line theme :line))
+       (text :font-weight 'bold :color (etaf-reader-color :dim theme) "阅读进度")
+       (flex :width 'stretch :height '(lh 1) :align-items 'center :gap '((lh 0) (ch 1))
+         (expr (etaf-reader--meter theme percent 16))
+         (text :color (etaf-reader-color :muted theme)
+               (expr (format "%d%%" (round percent)))))
+       (box :width 'stretch :height '(lh 1))
+       (etaf-button :label "全部目录" :variant 'ghost :width 'stretch
+                    :on-press (lambda () (etaf-reader-show-pane session 'toc)))))))
+
+(defun etaf-reader--view-reader-chapter (session theme row offset current)
+  "Return SESSION's sidebar entry for chapter ROW at OFFSET, CURRENT or not."
+  (let ((title (or (plist-get row :title) "未命名")))
+    (etaf-view
+     (etaf-button :variant 'ghost :width 'stretch :height '(lh 1)
+                  :padding '((lh 0) (ch 0)) :label "第 %d 章"
+                  :aria-label (format "第 %d 章 %s" (1+ offset) title)
+                  :aria-selected (and current t)
+                  :on-press (lambda () (etaf-reader-open-chapter session offset 0))
+       (flex :width 'stretch :height '(lh 1) :align-items 'center :gap '((lh 0) (ch 1))
+         (box :width '(ch 1) :height '(lh 1)
+              (text :color (etaf-reader-color :accent theme)
+                    (expr (if current "▌" " "))))
+         (box :flex-grow 1 :flex-basis '(ch 0) :min-width '(ch 0) :overflow 'hidden
+              (text :font-weight (if current 'bold 'normal)
+                    :color (if current (etaf-reader-color :ink theme)
+                             (etaf-reader-color :muted theme))
+                    (expr (etaf-reader--clip title 19)))))))))
+
 (defun etaf-reader--view-reader (session)
   "Return the reading View of SESSION."
   (let* ((theme (etaf-reader--read session :theme))
@@ -392,10 +461,15 @@ rebuilding."
          )
     (etaf-view
      ;; Arrows reach the page wherever point rests, not only inside the body.
-     (flex :flex-direction 'column :width 'stretch :height 'stretch
+     (flex :flex-direction 'row :width 'stretch :height 'stretch
            :on-direction #'etaf-reader--direction
            :background-color (etaf-reader-color :panel theme)
            :color (etaf-reader-color :ink theme) :gap '((lh 0) (ch 0))
+       (expr (when (and (etaf-reader--read session :sidebar)
+                        (not (eq layout 'narrow)))
+               (etaf-reader--view-reader-sidebar session theme chapter rows)))
+       (flex :flex-direction 'column :flex-grow 1 :flex-basis '(ch 0) :min-width '(ch 0)
+             :height 'stretch :gap '((lh 0) (ch 0))
        ;; Running head
        (flex :width 'stretch :height '(lh 3) :flex-shrink 0
              :padding '((lh 0) (ch 2)) :background-color (etaf-reader-color :panel theme)
@@ -481,7 +555,7 @@ rebuilding."
            (text (expr (or (etaf-reader--read session :message)
                            (if (eq layout 'wide)
                                "空格 翻页 · v 选择 · s 搜索 · c 目录 · a 笔记 · o 设置"
-                             "空格 翻页 · o 设置"))))))))))
+                             "空格 翻页 · o 设置")))))))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Shelf

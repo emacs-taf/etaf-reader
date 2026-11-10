@@ -56,6 +56,12 @@ step. `[` and `]` adjust the column width, `z` switches mode, `t` cycles the
 dark/light/sepia palettes, and a window resize re-wraps and re-paginates
 through `window-size-change-functions`.
 
+A chapter sidebar frames the page on the left: the book card, the chapters
+around the one you are in with the current chapter marked, and the reading
+progress line. `d` toggles it here and toggles the detail panel on the shelf,
+so one key covers whichever view is open. Windows narrower than the narrow
+layout drop the sidebar rather than squeezing the page.
+
 The top toolbar provides Library, Contents, Notes, Search and More. `o` opens
 Reading Settings: palette, paged/scrolling mode, comfortable/compact paragraph
 spacing and automatic or fixed column width. These choices are stored in the
