@@ -24,6 +24,13 @@ format and size of its file, and the reading actions (continue, start over,
 export notes). It hides itself when the window is narrower than 130 columns and
 its toggle no longer fits.
 
+The toolbar switches between the grid and a list: the list keeps one line per
+book with author, format, chapters, a reading meter and the last read time, and
+it pages by the rows the window holds. Rows past the fixed columns clip with an
+ellipsis instead of widening the table. Under the toolbar, chips narrow the
+shelf by reading state, format and author; a chip carries the count of the
+books it would show, and 清除筛选 drops every facet at once.
+
 Search by title or author with `s` or the toolbar's search field; clear the
 query to show the whole library. Sort by recent reading, title or author from
 the toolbar. Opening a book resumes its stored location.

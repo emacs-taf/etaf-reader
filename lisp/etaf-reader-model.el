@@ -113,6 +113,7 @@ PARSER defaults to the `ebook-parse' backend; THEME defaults to
                   :shelf-cursor (etaf-ref nil :name 'etaf-reader-shelf-cursor)
                   :facet-format (etaf-ref nil :name 'etaf-reader-facet-format)
                   :facet-author (etaf-ref nil :name 'etaf-reader-facet-author)
+                  :shelf-notes (etaf-ref nil :name 'etaf-reader-shelf-notes)
                   :shelf-view (etaf-ref 'grid :name 'etaf-reader-shelf-view)
                   :detail (etaf-ref t :name 'etaf-reader-detail)
                   :sidebar (etaf-ref t :name 'etaf-reader-sidebar)

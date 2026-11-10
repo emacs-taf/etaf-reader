@@ -105,15 +105,20 @@ hole. Sidebar and detail width come from what the shelf actually shows."
          (content (max 24 (- width sidebar detail 4)))
          (columns (max 2 (min 12 (/ (+ content etaf-reader--cell-gap)
                                     (+ etaf-reader--cell-columns etaf-reader--cell-gap)))))
-         (rows (max 1 (min 4 (/ (- height 7) 14)))))
-    (list :columns columns :rows rows :page-size (max 1 (* columns rows)))))
+         (rows (max 1 (min 4 (/ (- height 8) 14)))))
+    (list :columns columns :rows rows :page-size (max 1 (* columns rows))
+          :list-size (max 3 (- height 10)))))
 
 (defun etaf-reader-library-page (session)
   "Return SESSION's library page as :items, :index, :pages and :total.
 The zero-based page index is clamped to the current filtered result, and the
 page size is the shelf grid's capacity for the current window."
   (let* ((books (etaf-reader-books session))
-         (size (or (plist-get (etaf-reader--shelf-grid session) :page-size) 18))
+         (grid (etaf-reader--shelf-grid session))
+         (size (or (if (eq (etaf-reader--read session :shelf-view) 'list)
+                       (plist-get grid :list-size)
+                     (plist-get grid :page-size))
+                   18))
          (pages (max 1 (ceiling (length books) size)))
          (page (min (1- pages) (max 0 (etaf-reader--read session :shelf-page)))))
     (list :items (seq-subseq books (* page size) (min (length books) (* (1+ page) size)))
@@ -176,11 +181,17 @@ publication. Formats and authors come sorted by count, then name."
           (t 0))))
 
 (defun etaf-reader--set-shelf-cursor (session index)
-  "Put SESSION's shelf cursor on the book at INDEX of the shown page."
+  "Put SESSION's shelf cursor on the book at INDEX of the shown page.
+The detail panel previews the cursor's annotations, so they are read here,
+outside the render pass, and cached for the View."
   (let* ((items (plist-get (etaf-reader-library-page session) :items))
-         (book (nth (max 0 (min (1- (length items)) index)) items)))
-    (etaf-reader--write session :shelf-cursor
-                        (and book (plist-get book :id)))
+         (book (nth (max 0 (min (1- (length items)) index)) items))
+         (etaf-reader-store-file (plist-get session :store-file)))
+    (etaf-batch
+      (etaf-reader--write session :shelf-cursor (and book (plist-get book :id)))
+      (etaf-reader--write session :shelf-notes
+                          (and book (etaf-reader-store-annotations
+                                     (plist-get book :id)))))
     book))
 
 (defun etaf-reader--shelf-move (session dx dy)
@@ -208,7 +219,11 @@ A second press opens, which is the keyboard and mouse equivalent of the
 double click the design calls for without counting clicks."
   (if (equal (plist-get book :id) (etaf-reader--read session :shelf-cursor))
       (etaf-reader-open-book session book)
-    (etaf-reader--write session :shelf-cursor (plist-get book :id))
+    (let ((etaf-reader-store-file (plist-get session :store-file)))
+      (etaf-batch
+        (etaf-reader--write session :shelf-cursor (plist-get book :id))
+        (etaf-reader--write session :shelf-notes
+                            (etaf-reader-store-annotations (plist-get book :id)))))
     book))
 
 (defun etaf-reader-set-facet (session kind value)

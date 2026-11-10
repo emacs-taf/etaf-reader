@@ -18,6 +18,12 @@
   and pressing a cover twice opens it. The palettes now come from one Radix
   sand and indigo scale in every mode, so the shelf, the panels and the paper
   share one colour system.
+- The shelf also lists the library: the toolbar's 网格/列表 switch swaps the
+  grid for a table of author, format, chapters, reading meter and last read
+  time, and the facet chips beside it narrow the shelf by state, format and
+  author with a count on each choice.
+- The detail panel previews the cursor book's annotations: a 标注 section counts
+  them and quotes the first three, reading them outside the render pass.
 
 - `etaf-reader-close` closes the open reader from any buffer, and killing
   the reader buffer directly also saves the reading position.
