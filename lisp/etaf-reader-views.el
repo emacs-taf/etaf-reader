@@ -390,12 +390,13 @@ ROWS bounds how many chapter entries fit under the card."
              :background-color (etaf-reader-color :sidebar theme)
              :border-right (etaf-reader--line theme :line)
              :padding '((lh 1) (ch 1) (lh 0) (ch 1)) :item-gap '(lh 0)
-       (column :width 'stretch :padding '((lh 1) (ch 1)) :item-gap '(lh 0)
-               :background-color (etaf-reader-color :raised theme)
-               :border (etaf-reader--line theme :line)
+       (column :width 'stretch :padding '((lh 0) (ch 1)) :item-gap '(lh 0)
          (text :font-weight 'bold (expr (etaf-reader--clip title 21)))
          (text :color (etaf-reader-color :muted theme)
                (expr (etaf-reader--clip (format "%s · %d 章" author total) 21))))
+       (box :width 'stretch :height '(lh 1))
+       (box :width 'stretch :height '(lh 1)
+            :border-bottom (etaf-reader--line theme :line))
        (box :width 'stretch :height '(lh 1))
        (flex :width 'stretch :height '(lh 1) :align-items 'center
          (text :font-weight 'bold :color (etaf-reader-color :dim theme) "目录")
@@ -663,16 +664,21 @@ placeholder, not a render-time disk check."
              :border-right (etaf-reader--line theme :line)
              :item-gap '(lh 0)
              :padding '((lh 1) (ch 1) (lh 1) (ch 1))
-       (column :padding '((lh 1) (ch 1)) :item-gap '(lh 0)
-               :background-color (etaf-reader-color :raised theme)
-               :border (etaf-reader--line theme :line)
-         (flex :width 'stretch :height '(lh 1) :align-items 'center
-           (text :font-weight 'bold "本地书库")
-           (box :flex-grow 1)
-           (text :color (etaf-reader-color :dim theme) "›"))
-         (text :color (etaf-reader-color :dim theme) "~/ebooks")
-         (text :color (etaf-reader-color :dim theme)
-               (expr (format "%d 本" (or (plist-get facets :total) 0)))))
+       ;; The library header is type and a hairline, not a box: a border at
+       ;; this size reads as a button that does nothing.
+       (column :width 'stretch :padding '((lh 0) (ch 1)) :item-gap '(lh 0)
+         (text :font-weight 'bold (expr "本地书库"))
+         (text :color (etaf-reader-color :muted theme)
+               (expr (etaf-reader--clip
+                      (if (and (listp etaf-reader-library-directories)
+                               (cdr etaf-reader-library-directories))
+                          "多个目录"
+                        (abbreviate-file-name
+                         (or (car etaf-reader-library-directories) "~/ebooks")))
+                      23))))
+       (box :height '(lh 1))
+       (box :width 'stretch :height '(lh 1)
+            :border-bottom (etaf-reader--line theme :line))
        (box :height '(lh 1))
        (expr (etaf-reader--view-sidebar-item
               theme 'all "全部书籍" (plist-get facets :total)
@@ -740,7 +746,7 @@ placeholder, not a render-time disk check."
          (query (etaf-reader--read session :shelf-query))
          (state-label (pcase filter
                         ('reading "在读") ('unread "未读") ('finished "已读")
-                        (_ "状态")))
+                        (_ "全部")))
          (format-items (cons (list :key "all" :label "全部格式")
                              (mapcar (lambda (row)
                                        (list :key (car row)
@@ -794,7 +800,8 @@ placeholder, not a render-time disk check."
      (text :color (etaf-reader-color :dim theme)
            (expr (format "%d 本" (plist-get page :total))))
      (box :flex-grow 1)
-     (etaf-search-field :value (etaf-reader--read session :shelf-query)
+     (etaf-search-field :if (>= (or (etaf-reader--read session :window-columns) 160) 150)
+                        :value (etaf-reader--read session :shelf-query)
                         :placeholder "搜索书名、作者" :width '(ch 24)
                         :on-change (lambda (value)
                                      (etaf-reader-filter-library
@@ -1092,7 +1099,7 @@ placeholder, not a render-time disk check."
        (text :font-weight 'bold :color (etaf-reader-color :dim theme) "文件")
        (flex :width 'stretch :height '(lh 1) :align-items 'center
              :gap '((lh 0) (ch 1))
-         (box :width '(ch 6) :height '(lh 1) :text-align 'center
+         (box :width '(ch 6) :flex-shrink 0 :height '(lh 1) :text-align 'center
               :background-color (cdr colors)
            (text :color (car colors) (expr format)))
          (box :flex-grow 1 :overflow 'hidden
@@ -1191,6 +1198,9 @@ shelf cursor; pressing a cover selects it, pressing it again opens the book."
          ;; The middle column is sized from the window instead of growing:
          ;; a long list row would otherwise widen it past the detail panel.
          (main-columns (max 24 (- width (if sidebar 26 0) (if detail 38 0))))
+         ;; The grid area spans the window minus the toolbar, the chips and the
+         ;; footer, so the footer stays at the bottom on every height.
+         (grid-rows (max 4 (- (or (etaf-reader--read session :window-rows) 24) 7)))
          (book (or (let ((id (etaf-reader--read session :shelf-cursor)))
                      (when id (seq-find (lambda (row) (equal id (plist-get row :id))) items)))
                    (car items))))
@@ -1204,18 +1214,25 @@ shelf cursor; pressing a cover selects it, pressing it again opens the book."
                :height 'stretch :item-gap '(lh 0) :overflow 'hidden
          (expr (etaf-reader--view-shelf-toolbar session theme page))
          (expr (etaf-reader--view-shelf-chips session))
-         (column :flex-grow 1 :flex-basis '(lh 0) :min-height '(lh 0) :overflow 'hidden
+         (column :height (list 'lh grid-rows) :flex-shrink 0 :overflow 'hidden
                  :padding '((lh 1) (ch 2)) :item-gap '(lh 1)
            (etaf-empty :if (null items)
-                       :title (if (string-empty-p (etaf-reader--read session :shelf-query))
+                       :title (if (and (string-empty-p (etaf-reader--read session :shelf-query))
+                                      (null (etaf-reader--read session :facet-format))
+                                      (null (etaf-reader--read session :facet-author))
+                                      (eq (etaf-reader--read session :filter) 'all))
                                   "书架是空的" "没有找到这本书")
-                       :description "把电子书放进 ~/ebooks 后扫描，或换个书名、作者试试")
+                       :description (if (or (etaf-reader--read session :facet-format)
+                                            (etaf-reader--read session :facet-author)
+                                            (not (eq (etaf-reader--read session :filter) 'all)))
+                                        "换个筛选条件，或按 清除筛选 回到全部书籍"
+                                      "把电子书放进 ~/ebooks 后扫描，或换个书名、作者试试"))
            (expr (if (eq (etaf-reader--read session :shelf-view) 'list)
                      (etaf-reader--view-shelf-list
                       session theme items (max 8 (- main-columns 72)))
                    (mapcar (lambda (row) (etaf-reader--view-shelf-row session theme row))
-                           (etaf-reader--shelf-groups items columns))))
-         (expr (etaf-reader--view-shelf-footer session theme page))))
+                           (etaf-reader--shelf-groups items columns)))))
+         (expr (etaf-reader--view-shelf-footer session theme page)))
        (expr (when (and detail book)
                (etaf-reader--view-detail session theme book)))))))
 
