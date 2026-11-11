@@ -457,14 +457,19 @@ ROWS bounds how many chapter entries fit under the card."
                            for line = (pop remaining)
                            collect (plist-put (copy-sequence line) :slot slot)))
          (slices (etaf-reader--column-slices visible rows spread))
+         (available (- (or (etaf-reader--read session :window-columns) 160)
+                       (if (and (etaf-reader--read session :sidebar)
+                                (not (eq layout 'narrow)))
+                           26 0)))
+         (body-columns (+ (* spread (+ columns 5)) (* (1- spread) 2)))
+         (body-margin (max 1 (/ (- available body-columns) 2)))
          (chapter (etaf-reader--read session :chapter))
-         (book (etaf-reader--read session :book))
-         )
+         (book (etaf-reader--read session :book)))
     (etaf-view
      ;; Arrows reach the page wherever point rests, not only inside the body.
      (flex :flex-direction 'row :width 'stretch :height 'stretch
            :on-direction #'etaf-reader--direction
-           :background-color (etaf-reader-color :panel theme)
+           :background-color (etaf-reader-color :bg theme)
            :color (etaf-reader-color :ink theme) :gap '((lh 0) (ch 0))
        (expr (when (and (etaf-reader--read session :sidebar)
                         (not (eq layout 'narrow)))
@@ -473,8 +478,8 @@ ROWS bounds how many chapter entries fit under the card."
              :height 'stretch :gap '((lh 0) (ch 0))
        ;; Running head
        (flex :width 'stretch :height '(lh 3) :flex-shrink 0
-             :padding '((lh 0) (ch 2)) :background-color (etaf-reader-color :panel theme)
-             :align-items 'center :gap '((lh 0) (ch 1))
+             :padding '((lh 0) (ch 2)) :align-items 'center :gap '((lh 0) (ch 1))
+             :border-bottom (etaf-reader--line theme :line)
          (etaf-button :label "书库" :variant 'ghost
                       :on-press (lambda () (etaf-reader-show-shelf session)))
          (column :flex-grow 1 :flex-basis '(ch 0) :min-width '(ch 0)
@@ -517,11 +522,12 @@ ROWS bounds how many chapter entries fit under the card."
              :min-height '(lh 0) :align-items 'stretch
              :pointer 'text :on-drag (plist-get session :drag-handler)
              :gap (list '(lh 0) (list 'ch 2))
-         (box :flex-grow 1 :flex-basis '(ch 0) :min-width '(ch 0))
+         ;; Fixed margins centre the text block: a growing spacer hands all
+         ;; the free space to one side, which put the page against the sidebar.
+         (box :width (list 'ch (if (> spread 1) body-margin 0)) :flex-shrink 0)
          (column :for (slice slices) :key (plist-get (car slice) :slot)
                  ;; One cell of slack absorbs sub-cell rounding.
                  :width (list 'ch (+ columns 5)) :flex-shrink 0
-                 :background-color (etaf-reader-color :bg theme)
                  :item-gap '(lh 0) :padding '((lh 1) (ch 2))
            (expr
             (if (or (etaf-reader--read session :toolbar)
@@ -540,7 +546,7 @@ ROWS bounds how many chapter entries fit under the card."
                                (lambda (line)
                                  (etaf-reader--line-content session line theme))
                                slice "\n")))))))))
-         (box :flex-grow 1 :flex-basis '(ch 0) :min-width '(ch 0)))
+         (box :width (list 'ch (if (> spread 1) body-margin 0)) :flex-shrink 0))
        ;; Status line
        (flex :width 'stretch :height '(lh 2) :flex-shrink 0
              :padding '((lh 0) (ch 2))

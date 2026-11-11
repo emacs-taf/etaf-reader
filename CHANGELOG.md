@@ -22,6 +22,11 @@
   grid for a table of author, format, chapters, reading meter and last read
   time, and the facet chips beside it narrow the shelf by state, format and
   author with a count on each choice.
+- The reading page is one flat surface: the text block is centred with equal
+  margins and carries no fill of its own, and hairlines close the running head
+  and open the status line. The column blocks used to sit on a lighter panel
+  band with hard edges, and a growing spacer put the text against the sidebar.
+
 - The reading view gains a chapter sidebar: the book card, the chapters around
   the current one with it marked, and a reading progress line. `d` toggles the
   sidebar while reading and the detail panel on the shelf, so one key covers
