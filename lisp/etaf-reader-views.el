@@ -195,8 +195,14 @@ is a path inside the book's cache directory."
                                                      :columns)
                                           40))))
              (pixels (ignore-errors (image-size (create-image path) t)))
-             (char-width (max 1 (frame-char-width)))
-             (char-height (max 1 (frame-char-height)))
+             ;; The cover's cell is the canvas's: the `ch' and `lh' sizes
+             ;; below resolve against it, so the art keeps its aspect there.
+             (char-width (max 1 (or (plist-get (ignore-errors (etaf-display-metrics))
+                                               :char-width)
+                                    (frame-char-width))))
+             (char-height (max 1 (or (plist-get (ignore-errors (etaf-display-metrics))
+                                                :line-height)
+                                     (frame-char-height))))
              (rows (if pixels
                        (max 1 (min 24 (round (/ (* columns char-width (cdr pixels))
                                                 (* (car pixels) char-height)))))
